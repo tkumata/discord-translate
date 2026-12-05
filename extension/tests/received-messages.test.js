@@ -93,20 +93,21 @@ test("notice appears only after a complete notes marker and follows the final re
   ui(container, "button").click();
   const port = env.ports[0];
   port.receive({ type: "progress", text: "訳文" });
+  assert.equal(ui(container, "translation").querySelectorAll('[aria-label="この翻訳文を削除"]')[0], undefined);
   const notice = ui(container, "translation").children[2];
   assert.equal(notice.hidden, true);
   port.receive({ type: "progress", text: "訳文\n\n[補" });
   assert.equal(notice.hidden, true);
   port.receive({ type: "progress", text: "訳文\n\n[補足]\n説明" });
   assert.equal(notice.hidden, false);
-  port.receive({ type: "result", text: "訳文だけ" });
+  port.receive({ type: "result", text: "訳文だけ", provider: "local", cache: { saved: true, error: null } });
   assert.equal(notice.hidden, true);
   assert.equal(ui(container, "translation").children[2], notice);
 });
 
 test("saved results show the notice only when they contain the notes marker", async () => {
   for (const text of ["訳文だけ", "訳文\n\n[補足]\n説明"]) {
-    const env = await loadContentScript(undefined, { lookup: () => ({ status: "hit", text, error: null }) });
+    const env = await loadContentScript(undefined, { lookup: () => ({ status: "hit", text, error: null, provider: "local" }) });
     const { container } = message(env.document, "chat-messages-3-3", "source");
     env.setEnabled(true);
     const translation = ui(container, "translation");
@@ -187,7 +188,7 @@ test("progress updates one body before completion, preserves whitespace and clea
   port.receive({ type: "progress", text: " 訳\n続き" });
   assert.equal(ui(container, "translation"), translation);
   assert.equal(translation.children[1], body);
-  port.receive({ type: "result", text: " 訳\n続き " });
+  port.receive({ type: "result", text: " 訳\n続き ", provider: "local", cache: { saved: true, error: null } });
   assert.equal(translation.children[0].textContent, "日本語訳・補足");
   assert.equal(body.textContent, "訳\n続き");
   assert.equal(port.closed, true);
@@ -212,7 +213,7 @@ test("progress restores a translation block whose body was removed", async () =>
   const port = env.ports[0];
   port.receive({ type: "progress", text: "途中" });
   ui(container, "translation").children[1].remove();
-  port.receive({ type: "result", text: "完成訳" });
+  port.receive({ type: "result", text: "完成訳", provider: "local", cache: { saved: true, error: null } });
   const translation = ui(container, "translation");
   assert.equal(container.querySelectorAll('[data-discord-translate="translation"]').length, 1);
   assert.equal(translation.children[0].textContent, "日本語訳・補足");
@@ -241,7 +242,7 @@ test("OFF, editing, DOM replacement and removal close progress subscriptions and
     if (change === "remove") { container.remove(); env.mutate(); }
     assert.equal(port.closed, true);
     port.receive({ type: "progress", text: "古い部分" });
-    port.receive({ type: "result", text: "古い完成訳" });
+    port.receive({ type: "result", text: "古い完成訳", provider: "local", cache: { saved: true, error: null } });
     assert.equal(env.document.querySelectorAll('[data-discord-translate="translation"]').length, 0);
     if (change === "edit" || change === "replace") assert.equal(ui(container, "button").textContent, "翻訳");
   }
@@ -381,7 +382,7 @@ test("late lookups are discarded on OFF, edit, DOM replacement, removal and mess
     if (change === "id") container.id = "chat-messages-3-2";
     if (change === "invalid-id") container.id = "unrelated";
     env.mutate();
-    pending[0]({ status: "hit", text: "古い訳", error: null });
+    pending[0]({ status: "hit", text: "古い訳", error: null, provider: "local" });
     await flush();
     assert.equal(ui(container, "translation"), undefined, change);
     assert.equal(env.calls.length, 0);
@@ -391,7 +392,7 @@ test("late lookups are discarded on OFF, edit, DOM replacement, removal and mess
 });
 
 test("completed translations are removed when a reused container changes identity", async () => {
-  const env = await loadContentScript(undefined, { lookup: () => ({ status: "hit", text: "訳", error: null }) });
+  const env = await loadContentScript(undefined, { lookup: () => ({ status: "hit", text: "訳", error: null, provider: "local" }) });
   const { container } = message(env.document, "chat-messages-1-2", "source");
   env.setEnabled(true);
   assert.ok(ui(container, "translation"));
@@ -404,7 +405,7 @@ test("new messages log automatic cache read failures without showing errors or t
   for (const failure of [
     { lookup: () => ({ status: "miss", error: "cache_read_failed" }) },
     { lookup: () => undefined },
-    { lookup: () => ({ status: "hit", text: "private translation", error: null, extra: "private details" }) },
+    { lookup: () => ({ status: "hit", text: "private translation", error: null, provider: "local", extra: "private details" }) },
     { lookup: () => { throw new Error("private details"); } },
     { runtimeError: { message: "private details" } },
   ]) {
@@ -461,13 +462,100 @@ test("storage read failures and timeout allow manual translation; write failures
 });
 
 test("malformed cache responses never render and corrupted result metadata keeps retry available", async () => {
-  const env = await loadContentScript(() => undefined, { lookup: () => ({ status: "hit", text: "bad", error: null, extra: true }) });
+  const env = await loadContentScript(() => undefined, { lookup: () => ({ status: "hit", text: "bad", error: null, provider: "local", extra: true }) });
   const { container } = message(env.document, "chat-messages-1-2", "source");
   env.setEnabled(true);
   assert.equal(ui(container, "translation"), undefined);
   assert.equal(ui(container, "cache-warning"), undefined);
   ui(container, "button").click();
-  env.ports[0].receive({ type: "result", text: "bad", cache: { saved: true, error: "private details" } });
+  env.ports[0].receive({ type: "result", text: "bad", provider: "local", cache: { saved: true, error: "private details" } });
   assert.equal(ui(container, "translation"), undefined);
   assert.match(ui(container, "error").textContent, /invalid_response/);
+});
+
+test("deleting generated and restored translations removes only the displayed saved entry", async () => {
+  for (const restored of [false, true]) {
+    const storage = storageFixture({ provider: "local" });
+    const worker = workerFixture(storage);
+    const source = { messageId: "chat-messages-1-2", text: "source" };
+    const other = { ...source, messageId: "chat-messages-1-3" };
+    const cache = createReceivedTranslationCache(storage, { hashImpl: sha256Hex });
+    await cache.save({ ...source, provider: "chatgpt" }, "別の翻訳先の訳");
+    await cache.save({ ...other, provider: "local" }, "別のメッセージの訳");
+    if (restored) await cache.save({ ...source, provider: "local" }, "保存した訳");
+    const openTab = () => loadContentScript(async (request) => {
+      const result = await worker.request(request).result;
+      return { ...result, ok: result.type === "result" };
+    }, { lookup: (request) => worker.lookup(request) });
+    const env = await openTab();
+    const { container, content } = message(env.document, source.messageId, source.text);
+    env.setEnabled(true);
+    if (!restored) {
+      await waitFor(() => ui(container, "button")?.disabled === false);
+      ui(container, "button").click();
+    }
+    await waitFor(() => ui(container, "translation")?.querySelectorAll('[aria-label="この翻訳文を削除"]').length);
+    const calls = worker.calls;
+    const button = ui(container, "translation").querySelectorAll('[aria-label="この翻訳文を削除"]')[0];
+    assert.equal(button.textContent, "削除");
+    await storage.set({ provider: "chatgpt" });
+    button.click();
+    button.click();
+    assert.equal(button.disabled, true);
+    await waitFor(() => ui(container, "button"));
+    assert.equal(ui(container, "translation"), undefined);
+    assert.equal(content.textContent, source.text);
+    assert.equal(worker.calls, calls);
+    assert.equal(env.lookups.filter((request) => request.type === "deleteTranslation").length, 1);
+    assert.equal((await cache.lookup({ ...source, provider: "chatgpt" })).text, "別の翻訳先の訳");
+    assert.equal((await cache.lookup({ ...other, provider: "local" })).text, "別のメッセージの訳");
+    assert.equal(storage.data.provider, "chatgpt");
+
+    await storage.set({ provider: "local" });
+    const reloaded = await openTab();
+    const next = message(reloaded.document, source.messageId, source.text).container;
+    reloaded.setEnabled(true);
+    await waitFor(() => ui(next, "button")?.disabled === false);
+    assert.equal(ui(next, "translation"), undefined);
+    assert.equal(worker.calls, calls);
+    ui(next, "button").click();
+    await waitFor(() => ui(next, "translation")?.querySelectorAll('[aria-label="この翻訳文を削除"]').length);
+    assert.equal((await cache.lookup({ ...source, provider: "local" })).status, "hit");
+  }
+});
+
+test("delete failures retain the translation and obsolete replies leave the current UI alone", async () => {
+  for (const change of ["off", "edit", "replace"]) {
+    let reply;
+    const env = await loadContentScript(undefined, { lookup: (request) => {
+      if (request.type === "deleteTranslation") return new Promise((resolve) => { reply = resolve; });
+      return { status: "hit", provider: "local", text: request.text, error: null };
+    } });
+    const { container, content } = message(env.document, "chat-messages-1-2", "source");
+    env.setEnabled(true);
+    const translation = ui(container, "translation");
+    const button = translation.querySelectorAll('[aria-label="この翻訳文を削除"]')[0];
+    button.click();
+    reply({ removed: false, error: "cache_delete_failed" });
+    await flush();
+    assert.equal(ui(container, "translation"), translation);
+    assert.equal(button.disabled, false);
+    assert.match(translation.textContent, /翻訳文を削除できませんでした/);
+    button.click();
+    assert.equal(button.disabled, true);
+    if (change === "off") env.setEnabled(false);
+    if (change === "edit") content.textContent = "edited";
+    if (change === "replace") {
+      const replacement = env.document.createElement("div");
+      replacement.id = content.id;
+      replacement.textContent = content.textContent;
+      content.replaceWith(replacement);
+    }
+    env.mutate();
+    const current = ui(container);
+    reply({ removed: true, error: null });
+    await flush();
+    assert.equal(ui(container), current);
+    assert.equal(env.calls.length, 0);
+  }
 });

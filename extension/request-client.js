@@ -1,5 +1,9 @@
 const MAX_TRANSLATION_INPUT_LENGTH = 8000;
 
+function isTranslationProvider(provider) {
+  return provider === "local" || provider === "chatgpt";
+}
+
 function translationFailureMessage(code) {
   const guidance = code === "chatgpt_auth_required" ? "ポップアップから ChatGPT に再接続してください。" :
     code === "chatgpt_usage_limit" ? "ポップアップの「ChatGPT の利用量を管理」で利用枠を確認してください。" : "";
@@ -28,7 +32,8 @@ const openTranslationRequest = (() => {
   }
 
   function validSavedTranslationResult(message, requestType) {
-    if (requestType !== "translate" || message.type !== "result" || responseKeys(message) !== "cache,text,type") return false;
+    if (requestType !== "translate" || message.type !== "result" ||
+        responseKeys(message) !== "cache,provider,text,type" || !isTranslationProvider(message.provider)) return false;
     const cache = message.cache;
     if (responseKeys(cache) !== "error,saved" || typeof cache.saved !== "boolean") return false;
     return cache.saved
@@ -38,7 +43,9 @@ const openTranslationRequest = (() => {
 
   function validTranslationEvent(message, requestType) {
     if (message?.type !== "progress" && message?.type !== "result") return false;
-    if (responseKeys(message) !== "text,type" && !validSavedTranslationResult(message, requestType)) return false;
+    if (message.type === "result" && requestType === "translate") {
+      if (!validSavedTranslationResult(message, requestType)) return false;
+    } else if (responseKeys(message) !== "text,type") return false;
     return typeof message.text === "string" && message.text.length > 0 && message.text.length <= 64 * 1024 &&
       (message.type === "progress" || message.text.trim().length > 0);
   }

@@ -98,7 +98,7 @@ test("request ports validate sender/input and return only fixed outcomes", async
     target.receive({ type: "translate", messageId: "chat-messages-1-2", text: "source" });
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(target.messages, code ? [{ type: "error", error: code }] : [
-      { type: "progress", text: "途" }, { type: "result", text: "途中訳", cache: { saved: true, error: null } },
+      { type: "progress", text: "途" }, { type: "result", text: "途中訳", cache: { saved: true, error: null }, provider: "local" },
     ]);
     target.receive({ type: "translate", messageId: "chat-messages-1-2", text: "source" });
     assert.equal(target.messages.length, code ? 1 : 2);

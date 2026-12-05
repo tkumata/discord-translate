@@ -8,7 +8,7 @@ import {
 } from "./translation-protocol.js";
 import { TranslationQueue, sha256Hex } from "./translation-queue.js";
 import { BridgeRegistry } from "./bridge-registry.js";
-import { readProvider } from "./translation-provider.js";
+import { readProvider, validateProvider } from "./translation-provider.js";
 import { createNativeHelper } from "./chatgpt-native.js";
 
 export const REQUEST_PORT_NAME = "discord-translate-request";
@@ -67,7 +67,7 @@ export function connectRequestPort(port, runtimeId, translator, receivedCache, g
         return;
       }
       const cache = await receivedCache.save({ ...validated, provider }, text, { signal: controller.signal });
-      finish({ type: "result", text, cache });
+      finish({ type: "result", text, cache, provider });
     }).catch((value) => finish({ type: "error", error: toErrorCode(value) }));
   });
   return true;
@@ -138,22 +138,35 @@ export function registerChromeListeners(
       void ensureSelected(message.provider).then(respond);
       return true;
     }
-    if (message?.type !== "lookupTranslation") return false;
+    const deleting = message?.type === "deleteTranslation";
+    if (!deleting && message?.type !== "lookupTranslation") return false;
+    const failure = (error) => deleting ? { removed: false, error } : { status: "miss", error };
     if (!validateSender(sender, chromeApi.runtime.id)) {
-      respond({ status: "miss", error: "invalid_sender" });
+      respond(failure("invalid_sender"));
       return false;
     }
     let validated;
     try {
       if (!isPlainObject(message)) throw new TranslationError("invalid_input");
+      if (deleting) {
+        const { provider, ...request } = message;
+        const target = validateMessage({ ...request, type: "translate" });
+        validateProvider(provider);
+        void receivedCache.remove({ ...target, provider })
+          .then(respond, () => respond(failure("cache_delete_failed")));
+        return true;
+      }
       validated = validateMessage({ ...message, type: "translate" });
     }
     catch {
-      respond({ status: "miss", error: "invalid_input" });
+      respond(failure("invalid_input"));
       return false;
     }
     void readProvider(chromeApi.storage.local)
-      .then((provider) => receivedCache.lookup({ ...validated, provider }))
+      .then(async (provider) => {
+        const result = await receivedCache.lookup({ ...validated, provider });
+        return result.status === "hit" ? { ...result, provider } : result;
+      })
       .then(respond, () => respond({ status: "miss", error: "cache_read_failed" }));
     return true;
   });

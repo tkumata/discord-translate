@@ -82,6 +82,20 @@ export function createReceivedTranslationCache(storage, {
       }
     },
 
+    async remove(message) {
+      try {
+        return await run(async (check) => {
+          const key = await keyFor(message);
+          check();
+          await storage.remove(key);
+          check();
+          return { removed: true, error: null };
+        }, "cache_delete_failed");
+      } catch {
+        return { removed: false, error: "cache_delete_failed" };
+      }
+    },
+
     async save(message, text, { signal } = {}) {
       try {
         return await run(async (check) => {
