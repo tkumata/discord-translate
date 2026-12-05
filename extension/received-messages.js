@@ -115,6 +115,52 @@ function createReceivedMessages(openRequest) {
     record.ui = element;
   }
 
+  function showCompletedTranslation(content, container, record, text, provider) {
+    record.state = "succeeded";
+    showTranslation(content, record, text);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "discord-translate-button";
+    button.textContent = "削除";
+    button.setAttribute("aria-label", "この翻訳文を削除");
+    const status = document.createElement("span");
+    status.className = "discord-translate-error";
+    status.setAttribute("role", "status");
+    button.addEventListener("click", () => {
+      if (!currentRecord(content, container, record) || record.state !== "succeeded") return;
+      record.state = "deleting";
+      button.disabled = true;
+      status.textContent = "";
+      const timer = setTimeout(() => finish(null), 6_000);
+      timer?.unref?.();
+      let closed = false;
+      record.close = () => {
+        closed = true;
+        clearTimeout(timer);
+      };
+      const finish = (response) => {
+        if (closed) return;
+        record.close();
+        if (!currentRecord(content, container, record)) return;
+        if (responseKeys(response) === "error,removed" && response.removed === true && response.error === null) {
+          record.state = "idle";
+          showButton(content, container, record);
+          return;
+        }
+        record.state = "succeeded";
+        button.disabled = false;
+        status.textContent = "翻訳文を削除できませんでした（cache_delete_failed）";
+      };
+      try {
+        chrome.runtime.sendMessage({ type: "deleteTranslation", messageId: record.messageId, text: record.text, provider },
+          (response) => finish(chrome.runtime.lastError ? null : response));
+      } catch {
+        finish(null);
+      }
+    });
+    record.ui.append(button, status);
+  }
+
   function showCacheWarning(record, code) {
     if (!CACHE_ERROR_CODES.has(code)) return;
     const warning = document.createElement("span");
@@ -184,8 +230,7 @@ function createReceivedMessages(openRequest) {
         showTranslation(content, record, message.text, true);
       } else {
         record.close?.();
-        record.state = "succeeded";
-        showTranslation(content, record, message.text.trim());
+        showCompletedTranslation(content, container, record, message.text.trim(), message.provider);
         showCacheWarning(record, message.cache?.error);
       }
     };
@@ -207,8 +252,7 @@ function createReceivedMessages(openRequest) {
       const hit = validCacheHit(response);
       const code = hit || validCacheMiss(response) ? response.error : "cache_read_failed";
       if (hit) {
-        record.state = "succeeded";
-        showTranslation(content, record, response.text);
+        showCompletedTranslation(content, container, record, response.text, response.provider);
       } else {
         record.state = "idle";
         showButton(content, container, record);
@@ -242,6 +286,10 @@ function createReceivedMessages(openRequest) {
     }
     if (previous && currentRecord(content, container, previous)) {
       if (previous.ui?.isConnected) return;
+      if (previous.state === "deleting") {
+        content.after(previous.ui);
+        return;
+      }
       if (previous.state === "pending" || previous.state === "lookup") {
         if (previous.state === "pending") showLoading(content, previous);
         else showButton(content, container, previous);
@@ -280,7 +328,7 @@ function createReceivedMessages(openRequest) {
   }
 
   function validCacheHit(response) {
-    return validCacheResponse(response, "hit", "error,status,text") &&
+    return validCacheResponse(response, "hit", "error,provider,status,text") && isTranslationProvider(response.provider) &&
       typeof response.text === "string" && response.text.trim().length > 0 && response.text.length <= 64 * 1024;
   }
 

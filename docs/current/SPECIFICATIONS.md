@@ -213,7 +213,7 @@ ChatGPT 接続欄は `chatgpt` 選択時だけ表示する。
 | 対象 | 状態と遷移 |
 | --- | --- |
 | 設定 | 初期 OFF。接続確認成功で ON。OFF 操作と翻訳先切替で OFF。 |
-| 受信 record | lookup → 保存訳の succeeded、または idle → pending → succeeded / failed。 |
+| 受信 record | lookup → succeeded / idle。idle → pending → succeeded / failed。succeeded → deleting → idle / succeeded。 |
 | 下書き | 編集可能 → 翻訳中 → 完成結果の反映、または失敗。編集で購読を解除する。 |
 | job | queued → running → 完了 / 失敗。待機期限超過は expired。 |
 | Native 接続 | 未接続 → 起動待ち → ready。切断や不正通知で接続を破棄する。 |
@@ -230,17 +230,20 @@ ChatGPT 接続欄は `chatgpt` 選択時だけ表示する。
 | 受信訳 | `{type:"translate", messageId, text}` |
 | 下書き英訳 | `{type:"translateDraft", text}` |
 | 保存検索 | `{type:"lookupTranslation", messageId, text}` |
+| 保存削除 | `{type:"deleteTranslation", messageId, text, provider}` |
 | サーバ起動 | `{type:"startTranslationServer", provider}` |
 | 途中訳 | `{type:"progress", text}` |
-| 受信完成結果 | `{type:"result", text, cache:{saved,error}}` |
+| 受信完成結果 | `{type:"result", text, cache:{saved,error}, provider}` |
 | 下書き完成結果 | `{type:"result", text}` |
 | 失敗 | `{type:"error", error}` |
-| 検索結果 | `{status:"hit", text, error}` または `{status:"miss", error}` |
+| 検索結果 | `{status:"hit", text, error, provider}` または `{status:"miss", error}` |
+| 削除結果 | `{removed:true, error:null}` または `{removed:false, error}` |
 
 要求 Port 名は `discord-translate-request` とする。
-受信要求と検索は、同じ拡張 ID、top frame、数値 tab ID を必要とする。
+受信要求、検索、削除は、同じ拡張 ID、top frame、数値 tab ID を必要とする。
 sender URL の protocol は `https:`、hostname は `discord.com` とする。
 plain object、既定キーだけの形式、本文、ID を検証する。
+削除要求は翻訳先が `local` または `chatgpt` であることも検証する。
 サーバ起動操作は、自拡張の `popup.html` からだけ受け付ける。
 
 ### SPEC-EXT-004 Manifest V3と権限
@@ -531,7 +534,20 @@ quota エラーでは期限切れ項目を削除し、1回だけ再試行する�
 
 `cache.saved` は保存成否を示す。
 正常時の `cache.error` と検索の `error` は `null` とする。
-削除失敗は保存成功時にも `cache_cleanup_failed` で通知できる。
+期限切れ項目の削除失敗は、保存成功時にも `cache_cleanup_failed` で通知できる。
+
+### SPEC-CACHE-005 完成訳の手動削除
+
+生成した完成訳と復元した完成訳に「削除」を表示する。
+削除は、表示した訳文のメッセージ ID、本文、翻訳先に対応する保存項目に適用する。
+削除要求は翻訳キュー、bridge、翻訳 API を呼ばない。
+保存項目が存在しない場合も削除を成功とする。
+削除中はボタンの重複操作を抑止する。
+削除に成功した場合は、訳文を取り除き「翻訳」を表示する。
+削除した訳文はページを再読み込みしても自動復元しない。
+削除に失敗した場合は、訳文を保持し `cache_delete_failed` を通知する。
+削除に失敗した場合は、「削除」を再度押すことができる。
+応答の受取時は、本文、ID、record、DOM、有効状態を再照合する。
 
 ### SPEC-KV-001 入力 KV cache
 

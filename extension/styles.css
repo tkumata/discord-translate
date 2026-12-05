@@ -81,6 +81,10 @@
   overflow-wrap: anywhere;
 }
 
+.discord-translate-translation > .discord-translate-button {
+  margin-top: 4px;
+}
+
 .discord-translate-error {
   align-items: center;
   display: flex;

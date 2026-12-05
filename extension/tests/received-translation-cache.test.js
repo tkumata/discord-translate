@@ -115,7 +115,7 @@ test("worker lookups validate trust and input, never translate, and recreate fro
   assert.deepEqual(completed.cache, { saved: true, error: null });
   assert.equal(worker.calls, 1);
   const recreated = workerFixture(storage);
-  assert.deepEqual(await recreated.lookup(lookupMessage()), { status: "hit", text: completed.text, error: null });
+  assert.deepEqual(await recreated.lookup(lookupMessage()), { status: "hit", text: completed.text, error: null, provider: "local" });
   assert.equal(recreated.calls, 0);
   for (const sender of [{ ...recreated.sender, frameId: 1 }, { ...recreated.sender, url: "https://other.example" }]) {
     assert.equal((await recreated.lookup(lookupMessage(), sender)).error, "invalid_sender");
@@ -165,4 +165,25 @@ test("worker saves only completed active receive requests; draft, failed stream 
   const result = await failed.request({ type: "translate", ...source }).result;
   assert.equal(result.error, "invalid_response");
   assert.deepEqual(failureStorage.data, {});
+});
+
+test("worker validates deletion and reports storage failure before an idempotent retry", async () => {
+  const storage = storageFixture();
+  const remove = storage.remove;
+  const worker = workerFixture(storage);
+  await worker.request({ type: "translate", ...source }).result;
+  const request = { type: "deleteTranslation", ...source, provider: "local" };
+  assert.deepEqual(await worker.lookup(request, { ...worker.sender, frameId: 1 }),
+    { removed: false, error: "invalid_sender" });
+  for (const invalid of [{ ...request, provider: "invalid" }, { ...request, key: "provider" }, { ...request, text: " " }]) {
+    assert.deepEqual(await worker.lookup(invalid), { removed: false, error: "invalid_input" });
+  }
+  storage.remove = async () => { throw new Error("private storage error"); };
+  assert.deepEqual(await worker.lookup(request), { removed: false, error: "cache_delete_failed" });
+  assert.equal((await worker.lookup(lookupMessage())).status, "hit");
+  storage.remove = remove;
+  assert.deepEqual(await worker.lookup(request), { removed: true, error: null });
+  assert.deepEqual(await worker.lookup(request), { removed: true, error: null });
+  assert.equal((await worker.lookup(lookupMessage())).status, "miss");
+  assert.equal(worker.calls, 1);
 });

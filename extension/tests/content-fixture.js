@@ -229,8 +229,16 @@ export async function loadContentScript(onMessage = () => Promise.resolve({ ok: 
             const response = onMessage(structuredClone(message));
             if (response !== undefined) {
               Promise.resolve(response).then((value) => {
-                this.receive(value.ok ? { type: "result", text: value.text, ...(value.cache ? { cache: value.cache } : {}) } :
-                  { type: "error", error: value.error });
+                if (!value.ok) {
+                  this.receive({ type: "error", error: value.error });
+                  return;
+                }
+                const result = { type: "result", text: value.text };
+                if (message.type === "translate") {
+                  result.provider = value.provider ?? "local";
+                  result.cache = value.cache ?? { saved: true, error: null };
+                }
+                this.receive(result);
               });
             }
           },
