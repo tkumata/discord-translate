@@ -21,7 +21,7 @@ Discord デスクトップアプリと非テキストの下書きは対象外と
 
 ## 3. 前提条件
 
-- 共通ランタイムは Node.js 24 以上の LTS を基準とする。
+- 共通ランタイムは Bun 1.4.5 以上とする。
 - ローカル翻訳は macOS 26 以降の Apple Silicon を対象とする。
 - ローカル依存の導入には native arm64 の CPython 3.14 を使う。
 - ローカルモデルは `models.lock.json` の台帳で固定する。
@@ -182,14 +182,14 @@ OFF は表示と購読を破棄し、下書きと保存訳を保持する。
 | REQ-F-008 | MUST | local は `/health`、chatgpt は `/status` で接続確認する。 |
 | REQ-P-008 | MUST | Chrome 拡張から Native Messaging で選択先を起動する。 |
 | REQ-P-009 | MUST | 切替時は旧接続を閉じ、選択先だけを起動する。所有しないサーバを引き継がない。 |
-| REQ-P-010 | MUST | nvm 配下はインストール済みの Node.js 24 以上の LTS から数値順で最新版を選ぶ。 |
+| REQ-P-010 | MUST | 両 Native host を登録済みの Bun の絶対パスで起動する。 |
 | REQ-SC-001 | MUST | Python 依存の全バージョンと許可 wheel の hash を固定する。 |
 | REQ-SC-002 | MUST | 導入は PyPI と binary wheel に限定し、pip 設定の上書きを遮断する。 |
 | REQ-SC-003 | MUST | モデルの commit、全対象ファイル、サイズ、hash を固定する。 |
 | REQ-SC-004 | MUST | 不足、改変、未登録のモデルは起動前に拒否する。 |
 | REQ-SC-005 | MUST | 通常起動と依存・モデルの取得を分離する。 |
 | REQ-SC-006 | MUST | モデル由来の Python コード参照と pickle 重みを拒否する。 |
-| REQ-SC-007 | MUST | 拡張と Node 補助は同梱コードと標準機能を使い、外部 npm 依存を持たない。 |
+| REQ-SC-007 | MUST | 拡張と補助プログラムは同梱コードと標準機能を使い、外部 npm 依存を持たない。 |
 | REQ-SC-009 | MUST | 起動処理から本文を送信せず、認証、翻訳、保存の境界を分ける。 |
 
 OFF でも選択先サーバを維持する。
@@ -218,7 +218,7 @@ OFF でも選択先サーバを維持する。
 | 依存・モデル | 既存 venv の上書き、不正台帳、改変ファイル、コード参照を拒否する。 | SPEC-SUPPLY-001〜003 |
 | 表示 | 明暗テーマでボタンと状態を読め、キーボード操作できる。 | SPEC-THEME-001、SPEC-POPUP-001 |
 
-テストは `npm --prefix extension test` と Python の検証手段を使う。
+テストは `bun test extension/tests scripts/tests` と Python の検証手段を使う。
 実モデルの意味評価、Chrome UI、LAN 境界、長時間安定性は別に確認する。
 実施した試験と未確認範囲は、対応する `docs/plans/` の記録へ残す。
 

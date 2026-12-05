@@ -6,7 +6,7 @@ Discord Web の受信メッセージを日本語へ、投稿前の日本語の�
 
 ## アーキテクチャ
 
-![翻訳画面](./docs/images/discord-translate.png)
+![翻訳画面](./docs/images/discord-translate-architecture.png)
 
 ## 主な機能
 
@@ -20,7 +20,7 @@ Discord Web の受信メッセージを日本語へ、投稿前の日本語の�
 
 | 翻訳先 | 必要な環境 |
 | --- | --- |
-| 共通 | macOS、Google Chrome、サポート中の Node.js 24 以上の LTS (基準は24) |
+| 共通 | macOS、Google Chrome、Bun 1.4.5 以上 |
 | ローカル | macOS 26以降、Apple Silicon、native arm64 の CPython 3.14、モデル保存用のディスク容量 |
 | ChatGPT | Sign in with ChatGPT を利用できるアカウント、インターネット接続 |
 
@@ -29,6 +29,8 @@ Discord Web の受信メッセージを日本語へ、投稿前の日本語の�
 ## セットアップ
 
 コマンドはリポジトリのルートで実行してください。
+
+[Bun の公式手順](https://bun.com/docs/installation)に従って Bun を導入し、`bun --version` で 1.4.5 以上であることを確認してください。
 
 ### 1. ローカル翻訳を準備する (使う場合のみ)
 
@@ -48,16 +50,14 @@ python3.14 -I scripts/setup_local.py --python-source 'Homebrew python@3.14'
 3. 表示された拡張機能 ID をコピーし、次のコマンドの `<拡張機能 ID>` を置き換えて実行します。
 
 ```bash
-node scripts/install-native-host.mjs <拡張機能 ID>
+bun --no-env-file scripts/install-native-host.mjs <拡張機能 ID>
 ```
 
 手動起動中の翻訳サーバがあれば停止し、拡張機能と Discord タブを再読み込みしてください。以後、選択した翻訳先のサーバが自動起動するため、ターミナルを開いておく必要はありません。追加の npm パッケージも不要です。
 
 更新前から使っている場合も、新しい起動方式へ切り替えるために一度だけこの登録を実行してください。
 
-nvm を使う場合、両翻訳先はインストール済みの Node.js 24 以上の LTS から最新版を選んで起動します。npm の更新や、Node.js の更新後に旧版を削除しても再登録は不要です。nvm の default alias を変更する必要もありません。対応する LTS は少なくとも1つ残してください。
-
-リポジトリ、nvm の管理フォルダ、拡張機能 ID が変わった場合は再登録が必要です。nvm 以外では登録時の Node.js を使用するため、その実行パスが変わった場合も再登録してください。
+リポジトリの場所、拡張機能 ID、登録した Bun の実行パスが変わった場合は再登録してください。
 
 ### 3. ChatGPT に接続する (使う場合のみ)
 
@@ -100,12 +100,18 @@ OFF にすると翻訳ボタンや訳文を取り除きますが、保存訳と�
 | 症状 | 対処 |
 | --- | --- |
 | サーバに接続できない／ON にできない | [自動起動の登録](#2-chrome-拡張機能と自動起動を登録する-共通)を確認してください。ローカルネットワークの許可と、ポート8080・8766の競合も確認してください。 |
-| `native_host_node_unavailable` | 登録した nvm の管理フォルダに、Node.js 24 以上の LTS が必要です。対応版を導入後、拡張機能を再読み込みしてください。自動取得は行いません。 |
+| Bun の導入先を変更してから自動起動できない | `bun --version` で 1.4.5 以上を確認し、自動起動を再登録してください。 |
 | `local_unavailable` | ローカルの依存関係とモデルを準備済みか確認してください。モデルは `./.venv/bin/python -I scripts/model_assets.py verify` で検証できます。 |
 | `venv_already_exists_use_a_new_directory` | サーバを停止し、既存の `.venv` を退避してからセットアップしてください。 |
 | `chatgpt_auth_required`／`chatgpt_usage_limit` | ポップアップから再接続するか、「ChatGPT の利用量を管理」で利用枠を確認してください。 |
 | 翻訳ボタンが表示されない／翻訳が失敗する | 拡張機能と Discord タブを再読み込みし、OFF → ON を試してください。長文は短くして再試行してください。 |
 
 ## 開発と検証
+
+リポジトリのルートで JavaScript テストを実行します。
+
+```bash
+bun test extension/tests scripts/tests
+```
 
 詳しい動作・内部構成は、[要件定義書](docs/current/REQUIREMENTS.md)、[仕様書](docs/current/SPECIFICATIONS.md)、[設計書](docs/current/DESIGN.md)、[設計上の決定 (ADR)](docs/adr/README.md) を参照してください。

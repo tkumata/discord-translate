@@ -4,7 +4,7 @@
 
 Discord Translator は、Chrome 拡張、翻訳先サーバ、Native host で構成する。
 利用者の手動操作を起点に、本文の検証、直列処理、翻訳、表示を行う。
-ローカル推論は公式 MLX サーバ、ChatGPT は専用の Node 補助を使う。
+ローカル推論は公式 MLX サーバ、ChatGPT は Bun で動く補助プログラムを使う。
 
 本書は現行コードの責務と依存関係を説明する。
 外部動作、上限、メッセージ形式は [仕様書](SPECIFICATIONS.md) を正本とする。
@@ -114,7 +114,7 @@ Native の stdout は ready 通知専用とし、本文を転送しない。
 | `scripts/chatgpt-server.mjs` | loopback HTTP 境界、管理ルート、Responses 変換。 |
 | `scripts/chatgpt-native-host.mjs` | 共通 Native caller、framing、EOF/signal、ChatGPT 起動。 |
 | `scripts/local-native-host.mjs` | local の子プロセス、listener 所有、health、グループ停止。 |
-| `scripts/install-native-host.mjs` | macOS 登録、launcher、nvm の Node.js 解決。 |
+| `scripts/install-native-host.mjs` | macOS 登録、Bun を起動する launcher の生成。 |
 | `scripts/start-server.sh` | モデル照合、offline 環境、公式 MLX の起動。 |
 | `scripts/setup_local.py` | 固定依存の検証、新規 venv への導入、由来の記録。 |
 | `scripts/model_assets.py` | モデル台帳、取得、ファイル検証、配置。 |
@@ -283,7 +283,7 @@ DOM fixture は Manifest の順序で実 script を読み、公開操作から�
 
 | 検証 | 主な対象 |
 | --- | --- |
-| `npm --prefix extension test` | protocol、queue、bridge、content、保存、popup、OAuth、Native host、installer。 |
+| `bun test extension/tests scripts/tests` | protocol、queue、bridge、content、保存、popup、OAuth、Native host、installer。 |
 | `python3 -I scripts/verify.py --self-check` | API 検証 CLI の応答・SSE 解析。 |
 | `python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'` | 依存とモデル台帳の検証境界。 |
 | 実モデルの固定例 | 意味、補足、識別子、長文、命令風入力。 |
