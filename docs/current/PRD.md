@@ -116,7 +116,7 @@ Chrome の完全終了と拡張の無効化で、起動したサーバを停止�
 
 | 項目 | 制約 |
 | --- | --- |
-| 共通環境 | macOS、Google Chrome、Node.js 24 以上の LTS を基準とする。 |
+| 共通環境 | macOS、Google Chrome、Bun 1.4.5 以上。 |
 | ローカル環境 | macOS 26 以降、Apple Silicon、native arm64 の CPython 3.14。 |
 | ローカルモデル | `mlx-community/Qwen3.5-9B-MLX-4bit` を固定して使う。 |
 | ChatGPT | Sign in with ChatGPT と利用枠の許可、インターネット接続が必要。 |

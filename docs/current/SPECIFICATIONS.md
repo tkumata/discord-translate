@@ -10,7 +10,7 @@ MUST は必須の動作または生成指示を表す。
 ## 2. 対象要件
 
 - REQ-F: 受信翻訳、順次表示、下書き英訳、キュー、保存、画面操作。
-- REQ-P: 翻訳先、認証、Native 起動、Node.js の解決。
+- REQ-P: 翻訳先、認証、Native 起動、Bun の登録。
 - REQ-N: 通信、ログ、期限、保存失敗、アクセシビリティ。
 - REQ-SC: 依存・モデルの固定と検証。
 - REQ-POPUP / REQ-NUANCE: ポップアップと受信訳の補足。
@@ -405,19 +405,14 @@ OFF は Native Port を維持する。
 翻訳先切替、拡張の無効化、Chrome 完全終了による Port 終了はサーバを停止する。
 自動起動は本文送信や推論の契機にしない。
 
-### SPEC-PROVIDER-007 起動時の Node.js 選択
+### SPEC-PROVIDER-007 Bun の登録と起動
 
-installer は登録時の `process.execPath` から nvm 配下かを判定する。
-nvm 配下は管理ルートを保存し、起動時に `versions/node/v*/bin/node` を調べる。
-各候補の実行結果から、Node.js 24 以上かつ LTS の版を選ぶ。
-数値のバージョン順で最新版を使う。
-nvm の alias、npm の版、最小 PATH に依存しない。
-シェル初期化ファイルと `nvm.sh` は実行しない。
-対応版がなければ `native_host_node_unavailable` で終了する。
-自動取得は行わない。
-
-nvm 管理外では、登録した Node.js の絶対パスを使う。
-実行パス、管理ルート、リポジトリ位置、拡張 ID を変えた場合は再登録する。
+登録スクリプトは Bun 1.4.5 以上で実行する。
+launcher は登録時の `process.execPath` を絶対パスで記録する。
+Chrome が launcher を呼ぶと、launcher は `--no-env-file` 付きで Bun を実行する。
+launcher は対応する Native host の絶対パスと Chrome の引数を Bun に渡す。
+旧 Node.js 形式の登録は、再登録で同じ host 名の Bun 形式に置き換える。
+Bun の実行パス、リポジトリ位置、拡張 ID を変えた場合は再登録する。
 
 ### SPEC-SRV-001 起動入力
 
@@ -448,7 +443,7 @@ localhost bind、登録拡張 CORS、thinking 無効、prompt/decode concurrency
 | `python3.14 -I scripts/setup_local.py --python-source '<由来>'` | 固定依存を新しい `.venv` へ導入する。 |
 | `./.venv/bin/python -I scripts/model_assets.py fetch` | 台帳のモデルを取得・検証する。 |
 | `./.venv/bin/python -I scripts/model_assets.py verify` | 配置済みの全対象ファイルを検証する。 |
-| `node scripts/install-native-host.mjs <拡張ID>` | 両 Native host と launcher を登録する。 |
+| `bun --no-env-file scripts/install-native-host.mjs <拡張ID>` | 両 Native host と launcher を登録する。 |
 | `CORS_ORIGIN=chrome-extension://<拡張ID> ./scripts/start-server.sh` | ローカルを手動起動する。 |
 | `python3 -I scripts/verify.py --self-check` | 外部通信なしで検証 CLI 自体を確認する。 |
 
@@ -640,7 +635,7 @@ pip の設定・環境の上書きを遮断し、PyPI の binary wheel だけを
 
 ### SPEC-SUPPLY-003 拡張機能の実行境界
 
-拡張と Node 補助は同梱 JavaScript と標準ライブラリで動く。
+拡張と補助プログラムは同梱 JavaScript と標準ライブラリで動く。
 外部 npm パッケージ、remote script、任意コード実行の入口を持たない。
 Native の登録先、caller、固定スクリプトを検証する。
 コードと台帳を同一ユーザが同時に改変する状況は防御範囲外とする。
