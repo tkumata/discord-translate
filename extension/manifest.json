@@ -12,7 +12,8 @@
   "content_scripts": [
     {
       "matches": [
-        "https://discord.com/*"
+        "https://discord.com/*",
+        "https://community.openai.com/*"
       ],
       "js": [
         "request-client.js",
@@ -44,7 +45,8 @@
         "bridge.html"
       ],
       "matches": [
-        "https://discord.com/*"
+        "https://discord.com/*",
+        "https://community.openai.com/*"
       ]
     }
   ]

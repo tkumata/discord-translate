@@ -1,16 +1,17 @@
 const BRIDGE_SELECTOR = 'iframe[data-discord-translate-bridge="true"]';
+const IS_COMMUNITY = location.hostname === "community.openai.com";
 let enabled = false;
 let observer = null;
 let bridge = null;
 let receivedMessages = null;
 let draftComposer = null;
 
-function isDiscordTopFrame() {
+function isSupportedTopFrame() {
   return (
     typeof window !== "undefined" &&
     window.top === window &&
     location.protocol === "https:" &&
-    location.hostname === "discord.com"
+    (location.hostname === "discord.com" || IS_COMMUNITY)
   );
 }
 
@@ -55,7 +56,7 @@ function startObserver() {
   if (observer || !document.body) return;
   observer = new MutationObserver(() => scan());
   observer.observe(document.body, { childList: true, subtree: true, characterData: true,
-    attributes: true, attributeFilter: ["id"] });
+    attributes: true, attributeFilter: IS_COMMUNITY ? ["id", "data-post-id", "class", "contenteditable"] : ["id"] });
 }
 
 function stopObserver() {
@@ -91,7 +92,7 @@ async function initialize() {
   }
 }
 
-if (typeof window !== "undefined" && typeof chrome !== "undefined" && isDiscordTopFrame()) {
+if (typeof window !== "undefined" && typeof chrome !== "undefined" && isSupportedTopFrame()) {
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName === "local" && changes.provider) {
       applyEnabled(false);

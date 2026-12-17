@@ -48,7 +48,7 @@ export function connectRequestPort(port, runtimeId, translator, receivedCache, g
     received = true;
     let validated;
     try {
-      validated = validateMessage(message);
+      validated = validateMessage(message, port.sender.url);
     } catch (value) {
       finish({ type: "error", error: toErrorCode(value) });
       return;
@@ -150,13 +150,13 @@ export function registerChromeListeners(
       if (!isPlainObject(message)) throw new TranslationError("invalid_input");
       if (deleting) {
         const { provider, ...request } = message;
-        const target = validateMessage({ ...request, type: "translate" });
+        const target = validateMessage({ ...request, type: "translate" }, sender.url);
         validateProvider(provider);
         void receivedCache.remove({ ...target, provider })
           .then(respond, () => respond(failure("cache_delete_failed")));
         return true;
       }
-      validated = validateMessage({ ...message, type: "translate" });
+      validated = validateMessage({ ...message, type: "translate" }, sender.url);
     }
     catch {
       respond(failure("invalid_input"));

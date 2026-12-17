@@ -187,3 +187,20 @@ test("worker validates deletion and reports storage failure before an idempotent
   assert.equal((await worker.lookup(lookupMessage())).status, "miss");
   assert.equal(worker.calls, 1);
 });
+
+test("Community post IDs are scoped to their host for translation, lookup and deletion", async () => {
+  const worker = workerFixture(storageFixture({ enabled: true }));
+  const community = { ...worker.sender, url: "https://community.openai.com/t/topic/1" };
+  const post = { messageId: "openai-post-42", text: "hello" };
+  const remove = { type: "deleteTranslation", ...post, provider: "local" };
+  const request = { type: "translate", ...post };
+  assert.equal((await worker.request(request, community).result).type, "result");
+  assert.equal((await worker.request(request).result).error, "invalid_input");
+  assert.equal((await worker.lookup(lookupMessage(source), community)).error, "invalid_input");
+  assert.equal((await worker.lookup(remove)).error, "invalid_input");
+  const fake = { ...community, url: "https://community.openai.com.example.org/" };
+  assert.equal((await worker.lookup(lookupMessage(post), fake)).error, "invalid_sender");
+  assert.equal((await worker.lookup(lookupMessage(post), community)).status, "hit");
+  assert.equal((await worker.lookup(remove, community)).removed, true);
+  assert.equal((await worker.lookup(lookupMessage(post), community)).status, "miss");
+});

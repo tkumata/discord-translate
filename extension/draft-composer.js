@@ -1,10 +1,27 @@
 function createDraftComposer(openRequest) {
-  const COMPOSER_SELECTOR = '[role="textbox"][contenteditable="true"][data-slate-editor="true"]';
+  const COMPOSER_SELECTOR = IS_COMMUNITY
+    ? 'textarea.d-editor-input, .ProseMirror.d-editor-input[contenteditable="true"]'
+    : '[role="textbox"][contenteditable="true"][data-slate-editor="true"]';
   const MESSAGE_CONTAINER_SELECTOR = 'li[id^="chat-messages-"]';
   let active = true;
   const composers = new Map();
 
+  function composerContainer(editor) {
+    if (IS_COMMUNITY) {
+      if (!editor.matches(COMPOSER_SELECTOR)) return null;
+      return editor.closest("#reply-control.composer-action-reply, #reply-control.composer-action-create-topic");
+    }
+    if (editor.closest(MESSAGE_CONTAINER_SELECTOR) || editor.closest('[role="dialog"]')) return null;
+    if (!/^\/channels\/(?:@me|[0-9]+)\/[0-9]+(?:\/[0-9]+)?\/?$/.test(location.pathname)) return null;
+    return editor.closest("form");
+  }
+
   function composerText(editor) {
+    if (IS_COMMUNITY) {
+      if (editor.tagName === "TEXTAREA") return editor.disabled || editor.readOnly ? null : editor.value;
+      if (editor.querySelector(":scope > :not(p), p :not(br)")) return null;
+      return [...editor.children].map((line) => line.innerText.replace(/\n$/, "")).join("\n");
+    }
     if (editor.querySelectorAll('[contenteditable="false"], [data-slate-void], [data-slate-inline], img, svg').length) {
       return null;
     }
@@ -24,9 +41,15 @@ function createDraftComposer(openRequest) {
     return lines.join("\n");
   }
 
+  function composerPath() {
+    // Discourse appends the visible post number as the reader scrolls.
+    if (!IS_COMMUNITY) return location.pathname;
+    return location.pathname.replace(/^(\/t\/[^/]+\/\d+)\/\d+\/?$/, "$1");
+  }
+
   function currentComposer(record) {
     return active && composers.get(record.editor) === record && record.editor.isConnected &&
-      record.editor.closest("form") === record.form && location.pathname === record.path;
+      composerContainer(record.editor) === record.form && composerPath() === record.path;
   }
 
   function cancelComposerRequest(record) {
@@ -67,27 +90,41 @@ function createDraftComposer(openRequest) {
     refreshComposer(record);
   }
 
+  function insertText(editor, text) {
+    if (editor.tagName === "TEXTAREA") {
+      editor.value = text;
+      editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertReplacementText", data: text }));
+      return;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    const selection = document.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    if (IS_COMMUNITY) {
+      // Let ProseMirror observe a native edit and keep its undo history.
+      document.execCommand("insertText", false, text);
+      return;
+    }
+    const data = new DataTransfer();
+    data.setData("text/plain", text);
+    editor.dispatchEvent(new InputEvent("beforeinput", {
+      bubbles: true, cancelable: true, composed: true,
+      inputType: "insertFromPaste", dataTransfer: data,
+      targetRanges: [new StaticRange({
+        startContainer: range.startContainer, startOffset: range.startOffset,
+        endContainer: range.endContainer, endOffset: range.endOffset,
+      })],
+    }));
+  }
+
   async function replaceComposerText(record, text) {
     if (!currentComposer(record) || record.composing || composerText(record.editor) === null) return false;
     record.applying = true;
     refreshComposer(record);
     try {
       record.editor.focus();
-      const range = document.createRange();
-      range.selectNodeContents(record.editor);
-      const selection = document.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      const data = new DataTransfer();
-      data.setData("text/plain", text);
-      record.editor.dispatchEvent(new InputEvent("beforeinput", {
-        bubbles: true, cancelable: true, composed: true,
-        inputType: "insertFromPaste", dataTransfer: data,
-        targetRanges: [new StaticRange({
-          startContainer: range.startContainer, startOffset: range.startOffset,
-          endContainer: range.endContainer, endOffset: range.endOffset,
-        })],
-      }));
+      insertText(record.editor, text);
       // Yield to the editor's state update without waiting for a visible-tab animation frame.
       await new Promise((resolve) => setTimeout(resolve, 0));
       return currentComposer(record) && composerText(record.editor) === text;
@@ -144,14 +181,12 @@ function createDraftComposer(openRequest) {
 
   function scanComposers() {
     for (const record of composers.values()) {
-      if (!currentComposer(record)) disposeComposer(record);
+      if (!currentComposer(record) || !record.ui.isConnected) disposeComposer(record);
       else if (!record.applying && composerText(record.editor) !== record.text) composerEdited(record);
     }
     for (const editor of document.querySelectorAll(COMPOSER_SELECTOR)) {
-      const form = editor.closest("form");
-      if (!form || editor.closest(MESSAGE_CONTAINER_SELECTOR) || editor.closest('[role="dialog"]') ||
-          !/^\/channels\/(?:@me|[0-9]+)\/[0-9]+(?:\/[0-9]+)?\/?$/.test(location.pathname)) continue;
-      if (composers.has(editor)) continue;
+      const form = composerContainer(editor);
+      if (!form || composers.has(editor)) continue;
       attachComposer(editor, form);
     }
   }
@@ -170,9 +205,11 @@ function createDraftComposer(openRequest) {
     statusElement.setAttribute("role", "status");
     statusElement.setAttribute("aria-live", "polite");
     ui.append(translateButton, restoreButton, statusElement);
-    form.appendChild(ui);
+    const controls = IS_COMMUNITY ? form.querySelector(".submit-panel") : form;
+    if (!controls) return;
+    controls.appendChild(ui);
     const record = {
-      editor, form, path: location.pathname, ui, translateButton, restoreButton, statusElement,
+      editor, form, path: composerPath(), ui, translateButton, restoreButton, statusElement,
       generation: 0, original: null, pending: false, applying: false, composing: false, status: "", listeners: [],
     };
     const edit = () => composerEdited(record);

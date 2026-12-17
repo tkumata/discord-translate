@@ -1,3 +1,5 @@
+const COMMUNITY_HOST = "community.openai.com";
+const COMMUNITY_ID_PATTERN = /^openai-post-[1-9][0-9]*$/;
 export const MESSAGE_ID_PATTERN = /^chat-messages-[0-9]+-[0-9]+$/;
 
 export const ERROR_CODES = Object.freeze([
@@ -82,7 +84,7 @@ export function validateSender(sender, runtimeId) {
 
   try {
     const url = new URL(sender.url);
-    return url.protocol === "https:" && url.hostname === "discord.com";
+    return url.protocol === "https:" && (url.hostname === "discord.com" || url.hostname === COMMUNITY_HOST);
   } catch {
     return false;
   }
@@ -112,7 +114,7 @@ export function normalizeText(text) {
   return normalized;
 }
 
-export function validateMessage(message) {
+export function validateMessage(message, senderUrl) {
   if (!isPlainObject(message)) throw new TranslationError("invalid_input");
   const keys = Object.keys(message).sort();
   if (message.type === "translateDraft" && keys.join(",") === "text,type") {
@@ -124,7 +126,9 @@ export function validateMessage(message) {
   if (message.type !== "translate" || typeof message.messageId !== "string") {
     throw new TranslationError("invalid_input");
   }
-  if (!MESSAGE_ID_PATTERN.test(message.messageId)) throw new TranslationError("invalid_input");
+  const community = senderUrl && new URL(senderUrl).hostname === COMMUNITY_HOST;
+  const pattern = community ? COMMUNITY_ID_PATTERN : MESSAGE_ID_PATTERN;
+  if (!pattern.test(message.messageId)) throw new TranslationError("invalid_input");
   return { messageId: message.messageId, text: normalizeText(message.text), targetLanguage: "ja" };
 }
 

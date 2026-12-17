@@ -13,7 +13,7 @@ Discord Translator は、Chrome 拡張、翻訳先サーバ、Native host で構
 ## 2. アーキテクチャ
 
 ```text
-Discord top frame
+Discord / OpenAI Developer Community top frame
   request-client + received-messages + draft-composer
        │ Chrome runtime Port
        ▼
@@ -35,7 +35,7 @@ popup → 設定 / 接続確認 / 認証開始・切断
 ```
 
 service worker は翻訳 HTTP を直接実行しない。
-Discord ページと loopback HTTP の間には拡張 document の bridge を置く。
+対象サイトと loopback HTTP の間には拡張 document の bridge を置く。
 認証情報と OpenAI 通信は ChatGPT 補助へ閉じ込める。
 
 ## 3. コンポーネント設計
@@ -99,8 +99,8 @@ Native の stdout は ready 通知専用とし、本文を転送しない。
 | `extension/content-script.js` | ON/OFF、DOM 監視、受信・下書き・bridge の寿命。 |
 | `extension/request-client.js` | 要求 Port、イベント検証、content の期限、固定エラー文。 |
 | `extension/received-messages.js` | 本文の特定、保存検索、受信ボタン、順次表示、注意書き。 |
-| `extension/draft-composer.js` | Slate 本文、編集世代、英訳反映、復元。 |
-| `extension/styles.css` | Discord 内のボタン、訳文、注意書きの表示。 |
+| `extension/draft-composer.js` | 下書き本文、編集世代、英訳反映、復元。 |
+| `extension/styles.css` | 対象サイト内のボタン、訳文、注意書きの表示。 |
 | `extension/service-worker.js` | Chrome の入口、設定、起動、翻訳と保存の配線。 |
 | `extension/translation-protocol.js` | 入力・sender・応答検証、固定 prompt、payload、stream。 |
 | `extension/translation-provider.js` | 翻訳先の検証・読取り、共有の cache 識別。 |
@@ -201,12 +201,12 @@ bridge の応答と content の通知は、別々の Port と検証を使用す�
 
 ### 下書き翻訳と復元
 
-1. 下書き担当が対応可能な Slate 本文を取得する。
+1. 下書き担当が対応可能な下書き本文を取得する。
 2. 入力欄と編集世代を記録し、英訳を要求する。
 3. 完成まで途中訳を無視する。
 4. 世代、投稿先、入力欄、元本文を再照合する。
-5. paste 相当の入力イベントで完成訳を反映する。
-6. 読み戻した Slate 本文の一致を確認し、復元対象を保持する。
+5. 入力欄の種類に応じて完成訳を反映する。
+6. 読み戻した下書き本文の一致を確認し、復元対象を保持する。
 
 「元に戻す」も同じ入力反映処理を使う。
 DOM の `textContent` 代入だけで、入力成功と扱わない。
@@ -254,7 +254,7 @@ logout 後の遅延処理に、認証を復活させない。
 
 | 境界 | 制御 |
 | --- | --- |
-| Discord → worker | 拡張 ID、top frame、Discord origin、tab、入力形式。 |
+| 対象サイト → worker | 拡張 ID、top frame、対象ホストと投稿 ID の対応、tab、入力形式。 |
 | worker → bridge | 拡張 ID、子 frame、完全な bridge URL、同一 tab、job ID。 |
 | bridge → サーバ | 固定 URL、固定 payload、SSE 検証、有限 timeout。 |
 | ブラウザ → ChatGPT 補助 | loopback bind、Host、Origin、固定ヘッダとルート。 |
@@ -290,7 +290,7 @@ DOM fixture は Manifest の順序で実 script を読み、公開操作から�
 | `python3 -I scripts/verify.py --self-check` | API 検証 CLI の応答・SSE 解析。 |
 | `python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'` | 依存とモデル台帳の検証境界。 |
 | 実モデルの固定例 | 意味、補足、識別子、長文、命令風入力。 |
-| Chrome 実機 | Discord DOM、編集継続、テーマ、権限、保存復元、Native 寿命。 |
+| Chrome 実機 | 対象サイトの DOM、編集継続、テーマ、権限、保存復元、Native 寿命。 |
 
 自動テスト、意味評価、実機確認を相互の代用にしない。
 検証結果と未確認範囲は `docs/plans/` に記録する。

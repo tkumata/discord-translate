@@ -52,12 +52,19 @@ HTML や Markdown の追加レンダリングは行わない。
 失敗時は途中訳を除去し、原文、固定コード、「再試行」を残す。
 本文や ID の変更、DOM 交換、削除、OFF 後の結果は表示しない。
 
-### SPEC-EXT-002 Discord DOM 識別と本文
+### SPEC-EXT-002 投稿の識別と本文
 
-対象コンテナは `li[id^="chat-messages-"]` である。
+Discord の対象コンテナは `li[id^="chat-messages-"]` である。
 ID は `^chat-messages-[0-9]+-[0-9]+$` と一致しなければならない。
 本文はコンテナ自身に対応する `message-content-<末尾ID>` から取得する。
 同じコンテナ内の返信プレビューや別 ID の本文は除外する。
+
+OpenAI Developer Community では、先頭投稿と各返信を個別に扱う。
+対象は `.topic-post article[data-post-id]` とする。
+本文は `.topic-body .contents > .cooked` から取得する。
+正の整数の投稿 ID から `openai-post-<投稿 ID>` を作る。
+翻訳、保存検索、削除では送信元サイトに対応する ID だけを許可する。
+
 受信本文は `textContent.trim()` で取り出す。
 空文字と8,000 UTF-16 コード単位を超える本文は対象外とする。
 
@@ -130,9 +137,14 @@ content 側の監督期限は要求全体で240秒とする。
 ### SPEC-COMPOSE-001 対象とボタン
 
 ON 中は通常の新規投稿入力欄に「英語に翻訳」を1つ表示する。
-対象はチャンネル、DM、スレッドの `form` 内の Slate textbox とする。
+Discord の対象はチャンネル、DM、スレッドの `form` 内の Slate textbox とする。
 投稿済みメッセージ、dialog、検索欄は対象外とする。
 投稿先のパスは `/channels/<数値または@me>/<数値>[/<数値>]` とする。
+
+Community では新規投稿と返信の本文欄を対象とする。
+同じスレッド内のスクロールによる投稿番号の変化は無視する。
+Markdown 欄と、段落と改行だけのリッチテキスト欄に対応する。
+タイトル、検索、投稿済み本文の編集は対象外とする。
 
 改行、Markdown、URL、コード、Unicode 絵文字を本文として扱う。
 メンション、void / inline 要素、画像、未知の構造は翻訳しない。
@@ -142,7 +154,7 @@ ON 中は通常の新規投稿入力欄に「英語に翻訳」を1つ表示す�
 
 ### SPEC-COMPOSE-002 要求と生成中の動作
 
-押下時に入力欄、form、投稿先、編集世代、元の下書きを記録する。
+押下時に入力欄、入力欄のコンテナ、投稿先、編集世代、元の下書きを記録する。
 送信本文は trim し、元の下書きは空白と改行を含めて保持する。
 生成中も利用者は下書きを編集できる。
 `progress` は入力欄へ適用しない。
@@ -151,13 +163,15 @@ ON 中は通常の新規投稿入力欄に「英語に翻訳」を1つ表示す�
 
 完成結果を適用する前に、次の一致を検証する。
 
-- 有効な record と、接続中の同じ入力欄・form。
+- 有効な record と、接続中の同じ入力欄とコンテナ。
 - 同じ投稿先のパスと編集世代。
 - 空白と改行を含む、要求時の下書き全文。
 
 編集後に同じ本文へ戻っても、旧世代の結果は適用しない。
-反映は入力欄全体への paste 相当の `beforeinput` で行う。
-反映後の Slate 本文が期待する文字列と一致した場合だけ成功とする。
+Discord の反映は入力欄全体への paste 相当の `beforeinput` で行う。
+Community の Markdown 欄では値を更新し、`input` を通知する。
+リッチテキスト欄では選択範囲を文字列で置換する。
+反映後の本文が期待する文字列と一致した場合だけ成功とする。
 成功後も入力欄で編集を継続できる。
 反映できなかった場合は、更新失敗を表示する。
 翻訳の失敗では下書きを保持し、固定コードで手動再試行を案内する。
@@ -241,17 +255,17 @@ ChatGPT 接続欄は `chatgpt` 選択時だけ表示する。
 
 要求 Port 名は `discord-translate-request` とする。
 受信要求、検索、削除は、同じ拡張 ID、top frame、数値 tab ID を必要とする。
-sender URL の protocol は `https:`、hostname は `discord.com` とする。
+sender URL の protocol は `https:`、hostname は `discord.com` または `community.openai.com` とする。
 plain object、既定キーだけの形式、本文、ID を検証する。
 削除要求は翻訳先が `local` または `chatgpt` であることも検証する。
 サーバ起動操作は、自拡張の `popup.html` からだけ受け付ける。
 
 ### SPEC-EXT-004 Manifest V3と権限
 
-content script は `https://discord.com/*` の top frame で実行する。
+content script は `https://discord.com/*` と `https://community.openai.com/*` の top frame で実行する。
 権限は `storage` と `nativeMessaging` とする。
 HTTP の host permission は `127.0.0.1:8080` と `127.0.0.1:8766` に限定する。
-ページ公開リソースは Discord 向けの `bridge.html` だけとする。
+ページ公開リソースは対象 2 サイト向けの `bridge.html` だけとする。
 拡張 CSP は同梱 script と固定 loopback 接続だけを許可する。
 
 ### SPEC-EXT-005 Extension document bridge
@@ -530,7 +544,7 @@ Chrome のストレージ割当を使用し、追加の容量権限は要求し�
 quota エラーでは期限切れ項目を削除し、1回だけ再試行する。
 有効な他の保存訳は削除しない。
 自動検索の読込み失敗は固定コードを console に記録し、手動翻訳を可能にする。
-読込み失敗だけで Discord 上に警告は出さない。
+読込み失敗だけで対象サイト上に警告は出さない。
 
 `cache.saved` は保存成否を示す。
 正常時の `cache.error` と検索の `error` は `null` とする。
