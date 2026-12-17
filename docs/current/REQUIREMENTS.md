@@ -12,7 +12,9 @@ MUST は必須の動作または生成指示、SHOULD は品質上の目標を�
 
 ## 2. スコープ
 
-対象は macOS の Google Chrome で開く Discord Web である。
+対象は macOS の Google Chrome で開く Discord Web と OpenAI Developer Community である。
+Community では先頭投稿と各返信を個別に翻訳する。
+新規投稿と返信の本文欄では下書きを英訳する。
 受信メッセージの日訳と、投稿前の下書きの英訳を提供する。
 翻訳先は `local` と `chatgpt` の2種類とする。
 
@@ -42,7 +44,7 @@ Discord デスクトップアプリと非テキストの下書きは対象外と
 | REQ-F-005 | SHOULD | 日本語の入力でも主要な意味を保つ。 |
 | REQ-F-009 | MUST | 手動要求だけを worker へ渡し、翻訳 HTTP は同じタブの bridge に委譲する。 |
 | REQ-F-012 | MUST | 重複押下を抑止し、失敗時は部分訳を除去して原文と再試行を残す。 |
-| REQ-F-015 | MUST | ON 中の Discord top frame に非表示 bridge を1個配置する。 |
+| REQ-F-015 | MUST | ON 中の対象サイトの top frame に非表示 bridge を1個配置する。 |
 
 <a id="7-訳文の順次表示の追加要求2026-10-02"></a>
 <a id="16-受信訳のニュアンス補足案-2026-10-27"></a>
@@ -73,7 +75,7 @@ Discord デスクトップアプリと非テキストの下書きは対象外と
 | REQ-F-018 | MUST | ON 中は対象の投稿入力欄に「英語に翻訳」を1つ表示する。 |
 | REQ-F-019 | MUST | 押下時だけ下書きを翻訳する。空白のみ、上限超過、非対応入力は送信しない。 |
 | REQ-F-020 | MUST | 完成した英訳だけを、同じ入力欄へ反映する。 |
-| REQ-F-021 | MUST | 拡張機能は Discord への投稿操作を行わない。 |
+| REQ-F-021 | MUST | 拡張機能は対象サイトへの投稿操作を行わない。 |
 | REQ-F-022 | MUST | 翻訳失敗時は下書きを保持し、手動再試行を受け付ける。 |
 | REQ-F-023 | MUST | 編集、投稿先移動、入力欄交換、OFF 後の古い結果を適用しない。 |
 | REQ-F-024 | MUST | 翻訳方向ごとに job と cache を分離し、共通のキューと通信経路を使う。 |
@@ -158,7 +160,7 @@ OFF は表示と購読を破棄し、下書きと保存訳を保持する。
 
 | 境界 | 要件 |
 | --- | --- |
-| Discord DOM | 本文と入力欄を特定し、無関係な要素や返信プレビューを翻訳対象にしない。 |
+| 対象サイトの DOM | 本文と入力欄を特定し、無関係な要素や返信プレビューを翻訳対象にしない。 |
 | Chrome messaging | sender、frame、tab、メッセージ形式を検証する。 |
 | local API | 公式 `mlx_lm.server` の固定 loopback HTTP / SSE を使う。 |
 | ChatGPT 補助 | 固定ルートと固定翻訳 payload だけを受け付ける。 |
@@ -167,7 +169,7 @@ OFF は表示と購読を破棄し、下書きと保存訳を保持する。
 ## 7. データ要件
 
 設定と受信保存訳は `chrome.storage.local` に置く。
-`storage.sync` と Discord ページの `localStorage` は使用しない。
+`storage.sync` と対象サイトの `localStorage` は使用しない。
 認証情報は `~/.config/discord-translate/chatgpt.json` に置く。
 期限切れの保存訳は直ちに復元対象から外す。
 物理削除は worker 起動、保存、該当項目の検索で行う。

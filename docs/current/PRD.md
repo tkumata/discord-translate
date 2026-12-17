@@ -2,7 +2,7 @@
 
 ## 1. 概要
 
-Discord Translator は、Discord Web で会話を読む・書くための Chrome 拡張機能である。
+Discord Translator は、Discord Web と OpenAI Developer Community で会話を読む・書くための Chrome 拡張機能である。
 受信メッセージを日本語へ、投稿前の下書きを英語へ翻訳する。
 翻訳先はローカルと ChatGPT から選択する。
 
@@ -21,7 +21,7 @@ Discord Translator は、Discord Web で会話を読む・書くための Chrome
 
 ## 3. 対象ユーザ
 
-macOS の Google Chrome で Discord を利用する個人を対象とする。
+macOS の Google Chrome で対象サイトを利用する個人を対象とする。
 主な利用場面は、チャンネル、DM、スレッドでの短文の読み書きである。
 ローカル翻訳には Apple Silicon Mac とモデルの準備が必要になる。
 ChatGPT だけを使う場合、Python とローカルモデルは不要である。
@@ -31,6 +31,7 @@ ChatGPT だけを使う場合、Python とローカルモデルは不要であ�
 ### 対象
 
 - `https://discord.com/` の表示メッセージと新規投稿入力欄。
+- `https://community.openai.com/` の先頭投稿、返信、新規投稿と返信の本文欄。
 - メッセージごとの手動翻訳、順次表示、失敗時の再試行。
 - 受信訳の短い補足と、解釈の不確実性の表示。
 - 投稿前の英訳、入力欄への反映、「元に戻す」。
@@ -127,7 +128,7 @@ Chrome の完全終了と拡張の無効化で、起動したサーバを停止�
 翻訳の意味、補足の頻度、書式の保持は、モデルの出力に依存する。
 補足は相手の真意を保証しない。
 ローカルモデルには直訳、誤説明、命令風本文への追従の制約がある。
-Discord の DOM 変更により、検出や入力欄への反映が動作しなくなる可能性がある。
+対象サイトの DOM 変更により、検出や入力欄への反映が動作しなくなる可能性がある。
 
 ## 9. 成功指標
 

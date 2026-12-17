@@ -1,5 +1,7 @@
 function createReceivedMessages(openRequest) {
-  const MESSAGE_CONTAINER_SELECTOR = 'li[id^="chat-messages-"]';
+  const MESSAGE_CONTAINER_SELECTOR = IS_COMMUNITY
+    ? ".topic-post article[data-post-id]"
+    : 'li[id^="chat-messages-"]';
   const MESSAGE_CONTENT_SELECTOR = '[id^="message-content-"]';
   const MESSAGE_ID_PATTERN = /^chat-messages-[0-9]+-[0-9]+$/;
   const CONTENT_ID_PATTERN = /^message-content-[0-9]+$/;
@@ -7,11 +9,18 @@ function createReceivedMessages(openRequest) {
   let active = true;
   const messageRecords = new Map();
 
-  function validContainer(container) {
-    return container instanceof HTMLElement && MESSAGE_ID_PATTERN.test(container.id);
+  function messageId(container) {
+    if (IS_COMMUNITY) {
+      const id = container.getAttribute("data-post-id");
+      return /^[1-9][0-9]*$/.test(id) ? `openai-post-${id}` : null;
+    }
+    return MESSAGE_ID_PATTERN.test(container.id) ? container.id : null;
   }
 
   function findMessageContent(container) {
+    if (IS_COMMUNITY) {
+      return container.querySelector(".topic-body .contents > .cooked");
+    }
     const messageId = container.id.slice(container.id.lastIndexOf("-") + 1);
     const currentContentId = `message-content-${messageId}`;
     for (const content of container.querySelectorAll(MESSAGE_CONTENT_SELECTOR)) {
@@ -48,7 +57,7 @@ function createReceivedMessages(openRequest) {
       messageRecords.get(content) === record &&
       container.isConnected &&
       content.isConnected &&
-      container.id === record.messageId &&
+      messageId(container) === record.messageId &&
       container.contains(content) &&
       findMessageContent(container) === content &&
       content.textContent.trim() === record.text
@@ -234,7 +243,7 @@ function createReceivedMessages(openRequest) {
         showCacheWarning(record, message.cache?.error);
       }
     };
-    record.close = openRequest({ type: "translate", messageId: container.id, text }, receive, fail);
+    record.close = openRequest({ type: "translate", messageId: record.messageId, text }, receive, fail);
   }
 
   function lookupTranslation(content, container, record) {
@@ -270,7 +279,7 @@ function createReceivedMessages(openRequest) {
   }
 
   function processContainer(container) {
-    if (!active || !validContainer(container)) return;
+    if (!active || !messageId(container)) return;
     const content = findMessageContent(container);
     if (!content) {
       removeContainerUi(container);
@@ -306,7 +315,7 @@ function createReceivedMessages(openRequest) {
 
   function createMessageRecord(content, container, text, state) {
     return {
-      container, content, messageId: container.id, text, state,
+      container, content, messageId: messageId(container), text, state,
       ui: null, warning: null, translationLabel: null, translationBody: null, translationNotice: null, close: null,
     };
   }
